@@ -341,7 +341,7 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
         if (style === "intraday") {
           styleTitle = "Intraday Scalping Cockpit";
           styleSub = "Fast execution guard rails & commission saver";
-          styleThemeBg = "from-amber-600 via-yellow-650 to-amber-750";
+          styleThemeBg = "from-amber-600 via-yellow-500 to-amber-700";
           styleBorderAccent = "border-amber-500/20";
           styleTextColor = "text-amber-600 dark:text-amber-400";
           styleHeaderLabel = "Intraday Scalping Mode";
@@ -368,7 +368,7 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
         } else if (style === "fno") {
           styleTitle = "F&O Derivatives Volatility Guard";
           styleSub = "Premium decay tracking & overnight hedge assistant";
-          styleThemeBg = "from-rose-600 via-red-650 to-rose-750";
+          styleThemeBg = "from-rose-600 via-red-500 to-rose-700";
           styleBorderAccent = "border-rose-500/20";
           styleTextColor = "text-rose-600 dark:text-rose-400";
           styleHeaderLabel = "Futures & Options Mode";
@@ -388,7 +388,7 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
         } else if (style === "swing") {
           styleTitle = "Swing Trend Momentum Monitor";
           styleSub = "Daily trend progression & swing-low stop optimization";
-          styleThemeBg = "from-indigo-600 via-violet-650 to-indigo-750";
+          styleThemeBg = "from-indigo-600 via-violet-500 to-indigo-700";
           styleBorderAccent = "border-indigo-500/20";
           styleTextColor = "text-indigo-600 dark:text-indigo-400";
           styleHeaderLabel = "Swing Trading Mode";
@@ -417,7 +417,7 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
         } else if (style === "investor") {
           styleTitle = "Long-Term Value Accumulator";
           styleSub = "Fundamental earnings and compound wealth safety guard";
-          styleThemeBg = "from-emerald-600 via-teal-650 to-emerald-750";
+          styleThemeBg = "from-emerald-600 via-teal-500 to-emerald-700";
           styleBorderAccent = "border-emerald-500/20";
           styleTextColor = "text-emerald-600 dark:text-emerald-400";
           styleHeaderLabel = "Investment Suite Mode";

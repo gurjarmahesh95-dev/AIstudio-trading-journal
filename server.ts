@@ -12,6 +12,104 @@ async function startServer() {
 
   app.use(express.json());
 
+  // API Route to fetch Current Market Price (CMP) for multiple symbols
+  app.get("/api/cmp", async (req, res) => {
+    const symbolsQuery = req.query.symbols as string;
+    if (!symbolsQuery) {
+      return res.status(400).json({ error: "Missing 'symbols' query parameter." });
+    }
+
+    try {
+      const parsedSymbols = symbolsQuery.split(",").map(sym => {
+        const trimmed = sym.trim();
+        return trimmed.includes(".") ? trimmed : `${trimmed}.NS`;
+      });
+      const queryStr = parsedSymbols.join(",");
+
+      const url = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(queryStr)}`;
+      const response = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Yahoo Finance API responded with status ${response.status}`);
+      }
+
+      const data: any = await response.json();
+      const quotes = data?.quoteResponse?.result || [];
+
+      const result = quotes.reduce((acc: any, cur: any) => {
+        const fullSymbol = cur.symbol.toUpperCase();
+        const clientObj = {
+          price: cur.regularMarketPrice || null,
+          change: cur.regularMarketChange || 0,
+          changePercent: cur.regularMarketChangePercent || 0,
+          currency: cur.currency || "INR",
+          displayName: cur.shortName || cur.displayName || cur.longName || cur.symbol
+        };
+
+        acc[fullSymbol] = clientObj;
+
+        // Also map to original without suffix so frontend lookup with original symbol works perfectly
+        if (fullSymbol.endsWith(".NS")) {
+          acc[fullSymbol.slice(0, -3)] = clientObj;
+        } else if (fullSymbol.endsWith(".BO")) {
+          acc[fullSymbol.slice(0, -3)] = clientObj;
+        }
+
+        return acc;
+      }, {});
+
+      res.json(result);
+    } catch (err: any) {
+      console.error("Error fetching CMP quotes:", err);
+      res.status(500).json({ error: err.message || "Failed to fetch quotes" });
+    }
+  });
+
+  // API Route for autocomplete symbol searching
+  app.get("/api/cmp-search", async (req, res) => {
+    const q = req.query.q as string;
+    if (!q) {
+      return res.status(400).json({ error: "Missing query parameter 'q'." });
+    }
+
+    try {
+      const url = `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}`;
+      const response = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36"
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Yahoo Search API responded with status ${response.status}`);
+      }
+
+      const data: any = await response.json();
+      const rawSuggestions = data?.quotes || [];
+      const suggestions = rawSuggestions
+        .filter((quote: any) => {
+          const exch = (quote.exchDisp || quote.exchange || "").toUpperCase();
+          const symbol = (quote.symbol || "").toUpperCase();
+          return exch.includes("NSE") || exch.includes("BSE") || symbol.endsWith(".NS") || symbol.endsWith(".BO");
+        })
+        .map((quote: any) => ({
+          symbol: quote.symbol,
+          name: quote.shortname || quote.longname || quote.symbol,
+          exch: quote.exchDisp || quote.exchange,
+          type: quote.quoteType
+        }));
+
+      res.json(suggestions);
+    } catch (err: any) {
+      console.error("Error searching symbols:", err);
+      res.status(500).json({ error: err.message || "Failed to search symbols" });
+    }
+  });
+
   // API Route for Gemini analysis
   app.post("/api/analyze-journal", async (req, res) => {
     try {
@@ -57,7 +155,7 @@ Keep the tone expert, objective, encouraging, and visually rich. Use bold highli
 `;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
+        model: "gemini-2.0-flash",
         contents: prompt,
       });
 

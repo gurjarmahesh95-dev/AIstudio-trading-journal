@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User specific preferences, trading settings, and metadata.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "Commercial or friendly screen-name for display."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address."
+        },
+        "capital": {
+          "type": "number",
+          "description": "Current deployed capital in Indian Rupees (INR)."
+        },
+        "traderType": {
+          "type": "string",
+          "enum": ["swing", "intraday", "fno", "investor", "hybrid"],
+          "description": "Primary trading mode/style preference."
+        },
+        "instrumentPreference": {
+          "type": "string",
+          "description": "Commas parsed list of standard trading instruments."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO timestamp representing user bootstrap date."
+        }
+      },
+      "required": ["displayName", "email"]
+    },
+    "Trade": {
+      "title": "Trade Object",
+      "description": "Active or closed execution logs of securities.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Direct foreign-key uid mapping to users."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Securities ticker, uppercase."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["LONG", "SHORT"],
+          "description": "Position instruction direction."
+        },
+        "qty": {
+          "type": "number",
+          "description": "Number of shares logged."
+        },
+        "entryPrice": {
+          "type": "number",
+          "description": "Original trade execution scale value."
+        },
+        "stopLoss": {
+          "type": "number",
+          "description": "Original risk floor stop loss constraint."
+        },
+        "target": {
+          "type": "number",
+          "description": "Primary target profit objective."
+        },
+        "target2": {
+          "type": "number",
+          "description": "Secondary extended target profit objective (exclusively Swing Mode)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "CLOSED"],
+          "description": "Active state categorization."
+        },
+        "entryDate": {
+          "type": "string",
+          "description": "String date log representation for charting."
+        },
+        "exitPrice": {
+          "type": "number",
+          "description": "Resulting liquidation value."
+        },
+        "exitDate": {
+          "type": "string",
+          "description": "Resolution date."
+        },
+        "profit": {
+          "type": "number",
+          "description": "Sovereign net absolute profit or loss."
+        },
+        "roi": {
+          "type": "number",
+          "description": "Percentage rate of return calculations."
+        },
+        "strategyId": {
+          "type": "string",
+          "description": "Linked playbook tactic identifier."
+        },
+        "emotion": {
+          "type": "string",
+          "description": "Psychological mood label indexed on entry."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Freeform textual context diary log."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Creation timestamp."
+        }
+      },
+      "required": ["userId", "symbol", "type", "qty", "entryPrice"]
+    },
+    "Strategy": {
+      "title": "Tactic Playbook",
+      "description": "Unique trade validation rulesets created by user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner userId profile key."
+        },
+        "name": {
+          "type": "string",
+          "description": "Tactic title descriptor."
+        },
+        "description": {
+          "type": "string",
+          "description": "Core mechanics breakdown of playbook trigger."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO execution log."
+        }
+      },
+      "required": ["userId", "name"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Primary user preferences profile indexed by user's authentication UID."
+    },
+    "/trades/{tradeId}": {
+      "schema": "Trade",
+      "description": "List of trades filtered and matched to the registered owner ID."
+    },
+    "/strategies/{strategyId}": {
+      "schema": "Strategy",
+      "description": "Customized trading setup strategies playbook created by user profiles."
+    }
+  }
+}

@@ -5,8 +5,8 @@ import {
   signInWithPopup, 
   GoogleAuthProvider 
 } from "firebase/auth";
-import { doc, setDoc, collection, addDoc } from "firebase/firestore";
-import { auth, db } from "../firebase";
+import { doc, setDoc, collection, addDoc, getDoc } from "firebase/firestore";
+import { auth, db, handleFirestoreError, OperationType } from "../firebase";
 import { TraderType, UserPreferences } from "../types";
 import { 
   Activity, 
@@ -34,7 +34,7 @@ import {
 
 interface AuthScreenProps {
   onAuthSuccess: (user: UserPreferences) => void;
-  onDemoLogin: () => void;
+  onDemoLogin?: () => void;
 }
 
 export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenProps) {
@@ -94,6 +94,35 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
       setUsername(suggested + randomSuffix);
     }
   }, [fullName]);
+
+  // Check if there is an active Firebase Auth user without a completed profile on mount/load
+  useEffect(() => {
+    const checkOnboardingState = async () => {
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        setLoading(true);
+        try {
+          const userDoc = await getDoc(doc(db, "users", fbUser.uid));
+          if (!userDoc.exists()) {
+            // Google authenticated but not onboarded yet
+            setFullName(fbUser.displayName || "");
+            setEmail(fbUser.email || "");
+            setIsRegistering(true);
+            setCurrentStep(2); // Start at Step 2 to skip credential fields (email/password)
+          } else {
+            // Already onboarded, trigger completion callback
+            onAuthSuccess(userDoc.data() as UserPreferences);
+          }
+        } catch (err) {
+          console.error("Onboarding verification check failed:", err);
+        } finally {
+          setLoading(false);
+        }
+      }
+    };
+
+    checkOnboardingState();
+  }, [onAuthSuccess]);
 
   // 3D Canvas financial particle background
   useEffect(() => {
@@ -264,18 +293,23 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
 
-      const profile: UserPreferences = {
-        uid: user.uid,
-        email: user.email || "",
-        displayName: user.displayName || "Google Trader",
-        traderType: "swing",
-        capital: 100000,
-        theme: "light",
-        createdAt: new Date().toISOString()
-      };
+      let userDoc;
+      try {
+        userDoc = await getDoc(doc(db, "users", user.uid));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
+      }
 
-      await setDoc(doc(db, "users", user.uid), profile, { merge: true });
-      onAuthSuccess(profile);
+      if (userDoc && userDoc.exists()) {
+        const data = userDoc.data() as UserPreferences;
+        onAuthSuccess(data);
+      } else {
+        // Pre-fill fields from Google and route to Step 2 of Onboarding
+        setFullName(user.displayName || "Google Trader");
+        setEmail(user.email || "");
+        setIsRegistering(true);
+        setCurrentStep(2); // Start at Step 2 to skip credential fields (email/password)
+      }
     } catch (err: any) {
       console.error(err);
       if (err.code !== "auth/popup-closed-by-user") {
@@ -356,9 +390,12 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
     setLoading(true);
 
     try {
-      // 1. Create User Account in Firebase Auth
-      const credential = await createUserWithEmailAndPassword(auth, email, password);
-      const user = credential.user;
+      // 1. Create or Get User Account in Firebase Auth
+      let user = auth.currentUser;
+      if (!user) {
+        const credential = await createUserWithEmailAndPassword(auth, email, password);
+        user = credential.user;
+      }
 
       // 2. Parse Capital Range selection to actual numeric fallbacks
       let numericCapital = 50000;
@@ -406,7 +443,11 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
       };
 
       // 4. Save custom preferences profile document to Firebase Firestore users collection
-      await setDoc(doc(db, "users", user.uid), finalProfile);
+      try {
+        await setDoc(doc(db, "users", user.uid), finalProfile);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+      }
 
       // 5. Register Selected Setups & Strategies in "strategies" Firestore collection
       const setupsToImport = [...selectedSetups];
@@ -416,12 +457,18 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
       }
 
       const strategyPromises = setupsToImport.map(setup => {
-        return addDoc(collection(db, "strategies"), {
-          userId: user.uid,
-          name: setup,
-          description: `Custom setup imported from registration onboarding.`,
-          createdAt: new Date().toISOString()
-        });
+        return (async () => {
+          try {
+            return await addDoc(collection(db, "strategies"), {
+              userId: user.uid,
+              name: setup,
+              description: `Custom setup imported from registration onboarding.`,
+              createdAt: new Date().toISOString()
+            });
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, "strategies");
+          }
+        })();
       });
       await Promise.all(strategyPromises);
 
@@ -1170,7 +1217,7 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
 
               {/* Step Action Buttons (back / next) */}
               <div className="flex gap-3 pt-2">
-                {currentStep > 1 && (
+                {currentStep > (auth.currentUser ? 2 : 1) && (
                   <button
                     type="button"
                     onClick={prevStep}
@@ -1259,15 +1306,15 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
               <div className="relative my-6 text-center">
                 <hr className="border-slate-200 dark:border-slate-800" />
                 <span className="absolute top-1/2 -translate-y-1/2 left-1/2 -translate-x-1/2 px-2.5 bg-slate-50 dark:bg-slate-900 text-[9px] text-slate-400 font-bold tracking-wide">
-                  OR COMPLEMENTARY ACCESS
+                  OR CONNECT SECURELY WITH
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-3">
                 <button
                   disabled={loading}
                   onClick={handleGoogleSignIn}
-                  className="flex items-center justify-center gap-2 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900 border border-slate-200 dark:border-slate-800 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 transition"
+                  className="flex items-center justify-center gap-2 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900 border border-slate-200 dark:border-slate-800 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 transition"
                 >
                   <svg className="h-3.5 w-3.5" viewBox="0 0 24 24">
                     <path
@@ -1275,12 +1322,13 @@ export default function AuthScreen({ onAuthSuccess, onDemoLogin }: AuthScreenPro
                       d="M12.24 10.285V14.4h6.887c-.648 2.41-2.519 4.148-5.137 4.148-3.41 0-6.177-2.766-6.177-6.177 0-3.411 2.767-6.177 6.177-6.177 1.48 0 2.834.524 3.903 1.39l2.952-2.951C18.807 2.115 15.69 1 12.24 1 6.033 1 1 6.033 1 12.24s5.033 11.24 11.24 11.24c5.897 0 10.874-4.103 10.874-11.24 0-.648-.057-1.353-.171-1.954h-10.7z"
                     />
                   </svg>
-                  <span>Google Signup</span>
+                  <span>Continue with Google</span>
                 </button>
 
                 <button
                   disabled={loading}
                   onClick={onDemoLogin}
+                  style={{ display: "none" }}
                   className="flex items-center justify-center gap-2 bg-emerald-50 dark:bg-emerald-950/20 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 border border-emerald-100 dark:border-emerald-900/40 py-2 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-400 transition"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 animate-pulse" />

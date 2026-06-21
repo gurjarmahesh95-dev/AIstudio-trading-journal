@@ -303,7 +303,7 @@ export default function ClosedPositions({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <BookOpen className="h-5 w-5 text-indigo-650 dark:text-indigo-400" />
+            <BookOpen className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
             Closed Positions & AI Coaching Suite
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -386,8 +386,8 @@ export default function ClosedPositions({
                 }}
                 className={`flex-1 py-1 text-center font-bold capitalize transition-all rounded-lg cursor-pointer ${
                   calendarViewMode === mode
-                    ? "bg-white dark:bg-slate-800 text-indigo-650 dark:text-indigo-400 shadow-sm"
-                    : "text-slate-400 hover:text-slate-650 dark:hover:text-slate-200"
+                    ? "bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                    : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                 }`}
               >
                 {mode}
@@ -397,7 +397,7 @@ export default function ClosedPositions({
 
           <div className="flex justify-between items-center mb-4">
             <h3 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1">
-              <Calendar className="h-4 w-4 text-indigo-650 dark:text-indigo-400" />
+              <Calendar className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
               Performance Calendar
             </h3>
             <div className="flex items-center gap-1 text-slate-500">
@@ -469,7 +469,7 @@ export default function ClosedPositions({
                         {pnlValue >= 0 ? "+" : ""}₹{Math.round(pnlValue)}
                       </span>
                     ) : (
-                      <span className="text-[7.5px] font-medium text-slate-350 dark:text-slate-650 block leading-none">-</span>
+                      <span className="text-[7.5px] font-medium text-slate-400 dark:text-slate-600 block leading-none">-</span>
                     )}
                   </div>
                 );
@@ -588,7 +588,7 @@ export default function ClosedPositions({
                             {pnlValue >= 0 ? "+" : ""}₹{Math.round(pnlValue)}
                           </span>
                         ) : (
-                          <span className="text-[8px] text-slate-350 dark:text-slate-650 block leading-none mt-1 font-mono">No trades</span>
+                          <span className="text-[8px] text-slate-400 dark:text-slate-600 block leading-none mt-1 font-mono">No trades</span>
                         )}
                       </div>
                     </div>

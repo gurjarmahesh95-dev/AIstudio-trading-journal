@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { collection, doc, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, getDoc } from "firebase/firestore";
-import { auth, db } from "./firebase";
+import { auth, db, handleFirestoreError, OperationType } from "./firebase";
 import { Trade, UserPreferences, Strategy, Emotion } from "./types";
 import AuthScreen from "./components/AuthScreen";
 import Header from "./components/Header";
@@ -203,37 +203,25 @@ export default function App() {
       if (fbUser) {
         setIsDemo(false);
         try {
-          const userDoc = await getDoc(doc(db, "users", fbUser.uid));
-          if (userDoc.exists()) {
+          let userDoc;
+          try {
+            userDoc = await getDoc(doc(db, "users", fbUser.uid));
+          } catch (err) {
+            handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+          }
+
+          if (userDoc && typeof userDoc.exists === "function" && userDoc.exists()) {
             const data = userDoc.data() as UserPreferences;
             setCurrentUser(data);
             setDarkMode(data.theme === "dark");
           } else {
-            // Write defaults
-            const newPref: UserPreferences = {
-              uid: fbUser.uid,
-              email: fbUser.email || "",
-              displayName: fbUser.displayName || fbUser.email?.split("@")[0] || "Traders Hub",
-              traderType: "swing",
-              capital: 50000,
-              theme: "light",
-              createdAt: new Date().toISOString()
-            };
-            await setDoc(doc(db, "users", fbUser.uid), newPref);
-            setCurrentUser(newPref);
+            // For a new signup (including Google Sign-In), do not auto-create a blank profile.
+            // Let them answer the registration wizard questions in AuthScreen to optimize their preferences.
+            setCurrentUser(null);
           }
         } catch (err) {
           console.error("Error reading user credentials:", err);
-          // Standard grace fallback
-          setCurrentUser({
-            uid: fbUser.uid,
-            email: fbUser.email || "",
-            displayName: fbUser.displayName || "Online Trader",
-            traderType: "swing",
-            capital: 45000,
-            theme: "light",
-            createdAt: new Date().toISOString()
-          });
+          setCurrentUser(null);
         }
       } else {
         // Not authenticated
@@ -283,7 +271,9 @@ export default function App() {
           list.push({ id: doc.id, ...doc.data() } as Trade);
         });
         setTrades(list);
-      }, (err) => console.error("Trades sync error", err));
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, "trades");
+      });
 
       const stratsQuery = query(collection(db, "strategies"), where("userId", "==", currentUser.uid));
       const unsubStrats = onSnapshot(stratsQuery, (snap) => {
@@ -292,7 +282,9 @@ export default function App() {
           list.push({ id: doc.id, ...doc.data() } as Strategy);
         });
         setStrategies(list);
-      }, (err) => console.error("Strategies sync error", err));
+      }, (err) => {
+        handleFirestoreError(err, OperationType.GET, "strategies");
+      });
 
       return () => {
         unsubTrades();
@@ -354,7 +346,11 @@ export default function App() {
       setTrades(updatedList);
       localStorage.setItem("demo_trades_cache", JSON.stringify(updatedList));
     } else {
-      await addDoc(collection(db, "trades"), payload);
+      try {
+        await addDoc(collection(db, "trades"), payload);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, "trades");
+      }
     }
   };
 
@@ -390,7 +386,11 @@ export default function App() {
       setTrades(updatedList);
       localStorage.setItem("demo_trades_cache", JSON.stringify(updatedList));
     } else {
-      await updateDoc(doc(db, "trades", tradeId), updates);
+      try {
+        await updateDoc(doc(db, "trades", tradeId), updates);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `trades/${tradeId}`);
+      }
     }
   };
 
@@ -400,7 +400,11 @@ export default function App() {
       setTrades(updatedList);
       localStorage.setItem("demo_trades_cache", JSON.stringify(updatedList));
     } else {
-      await updateDoc(doc(db, "trades", tradeId), updates);
+      try {
+        await updateDoc(doc(db, "trades", tradeId), updates);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `trades/${tradeId}`);
+      }
     }
   };
 
@@ -410,7 +414,11 @@ export default function App() {
       setTrades(updatedList);
       localStorage.setItem("demo_trades_cache", JSON.stringify(updatedList));
     } else {
-      await deleteDoc(doc(db, "trades", tradeId));
+      try {
+        await deleteDoc(doc(db, "trades", tradeId));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `trades/${tradeId}`);
+      }
     }
   };
 
@@ -422,7 +430,11 @@ export default function App() {
       setCurrentUser(updated);
       localStorage.setItem("demo_trader_prefs", JSON.stringify(updated));
     } else {
-      await updateDoc(doc(db, "users", currentUser.uid), pref);
+      try {
+        await updateDoc(doc(db, "users", currentUser.uid), pref);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${currentUser.uid}`);
+      }
       setCurrentUser(updated);
     }
   };
@@ -443,7 +455,11 @@ export default function App() {
       setStrategies(updatedList);
       localStorage.setItem("demo_strategies_cache", JSON.stringify(updatedList));
     } else {
-      await addDoc(collection(db, "strategies"), payload);
+      try {
+        await addDoc(collection(db, "strategies"), payload);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, "strategies");
+      }
     }
   };
 
@@ -453,7 +469,11 @@ export default function App() {
       setStrategies(updatedList);
       localStorage.setItem("demo_strategies_cache", JSON.stringify(updatedList));
     } else {
-      await deleteDoc(doc(db, "strategies", stratId));
+      try {
+        await deleteDoc(doc(db, "strategies", stratId));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `strategies/${stratId}`);
+      }
     }
   };
 
@@ -470,7 +490,7 @@ export default function App() {
     return (
       <AuthScreen 
         onAuthSuccess={handleAuthSuccess} 
-        onDemoLogin={handleDemoLogin} 
+
       />
     );
   }

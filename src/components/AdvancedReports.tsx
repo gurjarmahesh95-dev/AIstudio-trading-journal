@@ -481,7 +481,7 @@ export default function AdvancedReports({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <FileText className="h-5 w-5 text-indigo-650 dark:text-indigo-400" />
+            <FileText className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
             Advanced Performance Reporting
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -619,7 +619,7 @@ export default function AdvancedReports({
 
             <div className="bg-white/30 dark:bg-slate-950/40 backdrop-blur-xl p-4.5 rounded-3xl border border-white/40 dark:border-white/10 shadow-lg shadow-indigo-100/5">
               <span className="text-[10px] font-semibold text-slate-400 block uppercase tracking-wider">Profit Factor</span>
-              <span className="text-xl font-bold text-indigo-650 dark:text-indigo-400 block mt-1">
+              <span className="text-xl font-bold text-indigo-600 dark:text-indigo-400 block mt-1">
                 {stats.profitFactor === 999 ? "∞ Max" : stats.profitFactor.toFixed(2)}
               </span>
               <span className="text-[9px] text-slate-400 mt-0.5 block">Gross wins vs gross losses</span>
@@ -644,7 +644,7 @@ export default function AdvancedReports({
                 <ShieldAlert className="h-5 w-5 text-rose-500 shrink-0 mt-0.5" />
                 <div>
                   <h4 className="text-xs font-bold text-rose-700 dark:text-rose-400">Advisor System Error</h4>
-                  <p className="text-[11px] text-slate-650 dark:text-slate-350 mt-1">{aiReportError}</p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-350 mt-1">{aiReportError}</p>
                 </div>
               </div>
             )}
@@ -655,12 +655,12 @@ export default function AdvancedReports({
                 <div className="relative h-16 w-16 mb-2">
                   <div className="absolute inset-0 rounded-full border-4 border-indigo-150 dark:border-indigo-950 animate-pulse" />
                   <div className="absolute inset-0 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin" />
-                  <Brain className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-6 w-6 text-indigo-650 dark:text-indigo-400 animate-bounce" />
+                  <Brain className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-6 w-6 text-indigo-600 dark:text-indigo-400 animate-bounce" />
                 </div>
                 
                 <div className="space-y-2">
                   <p className="text-xs font-bold text-slate-800 dark:text-white uppercase tracking-widest animate-pulse">Generating Report</p>
-                  <p className="text-[11px] text-indigo-650 dark:text-indigo-450 font-mono font-bold leading-normal">{generationStep}</p>
+                  <p className="text-[11px] text-indigo-600 dark:text-indigo-400 font-mono font-bold leading-normal">{generationStep}</p>
                 </div>
 
                 <div className="w-full max-w-xs h-1.5 bg-slate-100 dark:bg-slate-900 rounded-full overflow-hidden">
@@ -819,7 +819,7 @@ export default function AdvancedReports({
                   >
                     <div className={`p-2 rounded-xl border shrink-0 ${
                       reportType === "comprehensive" 
-                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-805 text-indigo-650 dark:text-indigo-400" 
+                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400" 
                         : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400"
                     }`}>
                       <CheckCircle2 className="h-4.5 w-4.5" />
@@ -844,7 +844,7 @@ export default function AdvancedReports({
                   >
                     <div className={`p-2 rounded-xl border shrink-0 ${
                       reportType === "risk" 
-                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-805 text-indigo-650 dark:text-indigo-400" 
+                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400" 
                         : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400"
                     }`}>
                       <Zap className="h-4.5 w-4.5" />
@@ -869,7 +869,7 @@ export default function AdvancedReports({
                   >
                     <div className={`p-2 rounded-xl border shrink-0 ${
                       reportType === "mindset" 
-                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-805 text-indigo-650 dark:text-indigo-400" 
+                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400" 
                         : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400"
                     }`}>
                       <Brain className="h-4.5 w-4.5" />
@@ -894,7 +894,7 @@ export default function AdvancedReports({
                   >
                     <div className={`p-2 rounded-xl border shrink-0 ${
                       reportType === "playbook" 
-                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-805 text-indigo-650 dark:text-indigo-400" 
+                        ? "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400" 
                         : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-400"
                     }`}>
                       <BookOpen className="h-4.5 w-4.5" />

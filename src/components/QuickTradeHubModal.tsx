@@ -66,6 +66,36 @@ export default function QuickTradeHubModal({
   const [tradeType, setTradeType] = useState<"intraday" | "swing" | "fno" | "investor">("swing");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Autocomplete suggestions state
+  const [suggestions, setSuggestions] = useState<Array<{
+    symbol: string;
+    name: string;
+    exch: string;
+    type: string;
+  }>>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  // Autocomplete debounced search lookup
+  useEffect(() => {
+    if (!symbol) {
+      setSuggestions([]);
+      return;
+    }
+    const delayDebounce = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/cmp-search?q=${encodeURIComponent(symbol)}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSuggestions(data.slice(0, 5));
+        }
+      } catch (err) {
+        console.error("Error searching tickers in Quick Hub:", err);
+      }
+    }, 350);
+
+    return () => clearTimeout(delayDebounce);
+  }, [symbol]);
+
   // Synchronize dynamic default style when user opens modal
   useEffect(() => {
     if (isOpen && user?.traderType) {
@@ -470,13 +500,13 @@ export default function QuickTradeHubModal({
         {/* Superior Header UI with dynamic log counters */}
         <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/10 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-indigo-650 to-violet-600 hover:from-indigo-700 hover:to-violet-750 text-white flex items-center justify-center font-black text-sm sm:text-lg shadow-md shadow-indigo-500/10">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 hover:from-indigo-700 hover:to-violet-600 text-white flex items-center justify-center font-black text-sm sm:text-lg shadow-md shadow-indigo-500/10">
               ⚡
             </div>
             <div>
               <h3 className="text-xs sm:text-base font-black text-slate-900 dark:text-white leading-tight flex items-center gap-1.5 sm:gap-2">
                 Trade Log Terminal
-                <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/30 text-[9.5px] text-indigo-650 dark:text-indigo-400 font-semibold border border-indigo-100 dark:border-indigo-950/50">
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/30 text-[9.5px] text-indigo-600 dark:text-indigo-400 font-semibold border border-indigo-100 dark:border-indigo-950/50">
                   <Activity className="h-2.5 w-2.5" />
                   {activeTrades.length} Active Positions
                 </span>
@@ -537,7 +567,7 @@ export default function QuickTradeHubModal({
               
               {/* Dual segment selector for BUY/SELL LONG/SHORT instead of boring drop down */}
               <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
-                <div>
+                <div className="relative">
                   <label className="block text-[8px] sm:text-[9.5px] uppercase tracking-wide sm:tracking-widest font-black text-slate-450 dark:text-slate-500 mb-1 sm:mb-1.5">
                     1. Trade Target Asset Setup
                   </label>
@@ -545,10 +575,36 @@ export default function QuickTradeHubModal({
                     type="text"
                     required
                     value={symbol}
-                    onChange={(e) => setSymbol(e.target.value.toUpperCase())}
+                    onChange={(e) => {
+                      setSymbol(e.target.value.toUpperCase());
+                      setShowSuggestions(true);
+                    }}
+                    onFocus={() => setShowSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                     placeholder="e.g. BTCUSD, AAPL..."
                     className="w-full px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-50/50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 dark:text-white font-sans font-bold text-xs sm:text-sm tracking-wide transition placeholder:text-slate-400"
                   />
+                  {showSuggestions && suggestions.length > 0 && (
+                    <div className="absolute z-50 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
+                      {suggestions.map((sug) => (
+                        <button
+                          key={sug.symbol}
+                          type="button"
+                          onClick={() => {
+                            setSymbol(sug.symbol);
+                            setShowSuggestions(false);
+                          }}
+                          className="w-full text-left p-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 block transition-colors cursor-pointer text-slate-900 dark:text-white"
+                        >
+                          <div className="flex justify-between items-center">
+                            <span className="font-mono font-bold text-xs">{sug.symbol}</span>
+                            <span className="text-[9px] text-slate-400 dark:text-slate-500 font-medium px-1 bg-slate-100 dark:bg-slate-800 rounded">{sug.exch}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{sug.name}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[8px] sm:text-[9.5px] uppercase tracking-wide sm:tracking-widest font-black text-slate-450 dark:text-slate-500 mb-1 sm:mb-1.5">
@@ -560,7 +616,7 @@ export default function QuickTradeHubModal({
                       onClick={() => setType("LONG")}
                       className={`py-1.5 sm:py-2 text-[9.5px] sm:text-[10.5px] font-black uppercase tracking-wider rounded-lg transition-all ${
                         type === "LONG"
-                          ? "bg-white text-emerald-650 dark:bg-emerald-950/40 dark:text-emerald-400 shadow-sm"
+                          ? "bg-white text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400 shadow-sm"
                           : "text-slate-500"
                       }`}
                     >
@@ -571,7 +627,7 @@ export default function QuickTradeHubModal({
                       onClick={() => setType("SHORT")}
                       className={`py-1.5 sm:py-2 text-[9.5px] sm:text-[10.5px] font-black uppercase tracking-wider rounded-lg transition-all ${
                         type === "SHORT"
-                          ? "bg-white text-rose-650 dark:bg-rose-950/40 dark:text-rose-400 shadow-sm"
+                          ? "bg-white text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 shadow-sm"
                           : "text-slate-500"
                       }`}
                     >
@@ -619,7 +675,7 @@ export default function QuickTradeHubModal({
               {/* ESTIMATED CAPITAL FLAG */}
               {!isNaN(capitalEst) && capitalEst > 0 && (
                 <div className="p-2.5 sm:p-3.5 bg-indigo-50/50 dark:bg-indigo-950/10 border border-indigo-100/50 dark:border-indigo-950/25 rounded-2xl flex items-center justify-between text-[10px] sm:text-[11px] transition-all">
-                  <div className="flex items-center gap-1.5 sm:gap-2 text-indigo-650 dark:text-indigo-400 font-medium">
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-indigo-600 dark:text-indigo-400 font-medium">
                     <Briefcase className="h-3.5 sm:h-4 w-3.5 sm:w-4" />
                     <span>Calculated Position Cost:</span>
                   </div>
@@ -708,132 +764,158 @@ export default function QuickTradeHubModal({
                   Slippage Risk Parameters (Custom SL / TP)
                 </span>
                 
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 items-center">
-                  <div>
-                    <label className="block text-[8px] sm:text-[9px] font-black uppercase text-slate-450 dark:text-slate-500 tracking-wider mb-1 sm:mb-1.5">
-                      🔻 Stop Loss limit (Price SL)
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={customSL}
-                      onChange={(e) => setCustomSL(e.target.value)}
-                      placeholder="Suggested automatic"
-                      className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-rose-600 dark:text-rose-455 font-mono font-bold text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[8px] sm:text-[9px] font-black uppercase text-slate-450 dark:text-slate-500 tracking-wider mb-1 sm:mb-1.5 flex justify-between items-center">
-                      <span>🎯 Profit Target Style</span>
-                      {tradeType !== "swing" && (
-                        <span className="text-[7px] text-amber-500 dark:text-amber-400 font-extrabold lowercase tracking-normal">
-                          (swing exclusive)
-                        </span>
-                      )}
-                    </label>
-                    <button
-                      type="button"
-                      disabled={tradeType !== "swing"}
-                      onClick={handleToggleMultipleTargets}
-                      className={`w-full py-2 sm:py-2.5 text-[9.5px] font-black uppercase rounded-xl transition-all tracking-wider flex items-center justify-center gap-1 ${
-                        tradeType !== "swing"
-                          ? "bg-slate-100/50 dark:bg-slate-900/40 text-slate-400 dark:text-slate-600 cursor-not-allowed border border-slate-200/40"
-                          : isMultipleTargets 
-                            ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-550 cursor-pointer" 
-                            : "bg-slate-200 dark:bg-slate-800 text-slate-650 dark:text-slate-400 hover:bg-slate-300 cursor-pointer"
-                      }`}
-                    >
-                      {tradeType !== "swing" ? "🎯 Single Target (TP Only)" : (isMultipleTargets ? "🎯 Split Matrix (T1/T2/T3)" : "🎯 Single Limit (TP)")}
-                    </button>
-                  </div>
-                </div>
-
-                {isMultipleTargets ? (
-                  <div className="space-y-3 pt-2.5 border-t border-slate-200/40 dark:border-slate-850/40">
-                    <p className="text-[9.5px] text-slate-450 font-medium leading-relaxed">
-                      Scale out at predefined exit levels. The sum of target quantities should equal the parent contract quantity ({quantity || "0"}).
-                    </p>
-                    
-                    <div className="grid grid-cols-3 gap-2.5">
-                      {/* T1 */}
-                      <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
-                        <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T1 Target Price</span>
+                {/* Dynamic exit parameter controls adapted for trade preferences (swing fno or intraday) */}
+                {tradeType === "swing" ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 sm:gap-4 items-center">
+                      <div>
+                        <label className="block text-[8px] sm:text-[9px] font-black uppercase text-slate-450 dark:text-slate-500 tracking-wider mb-1 sm:mb-1.5">
+                          🔻 Stop Loss limit (Price SL)
+                        </label>
                         <input
                           type="number"
                           step="any"
-                          required
-                          value={t1Price}
-                          onChange={(e) => setT1Price(e.target.value)}
-                          className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
-                        />
-                        <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T1 Quantity</span>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          value={t1Qty}
-                          onChange={(e) => setT1Qty(e.target.value)}
-                          className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                          value={customSL}
+                          onChange={(e) => setCustomSL(e.target.value)}
+                          placeholder="Suggested automatic"
+                          className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-rose-600 dark:text-rose-400 font-mono font-bold text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
                         />
                       </div>
-
-                      {/* T2 */}
-                      <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
-                        <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T2 Target Price</span>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          value={t2Price}
-                          onChange={(e) => setT2Price(e.target.value)}
-                          className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
-                        />
-                        <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T2 Quantity</span>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          value={t2Qty}
-                          onChange={(e) => setT2Qty(e.target.value)}
-                          className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
-                        />
-                      </div>
-
-                      {/* T3 */}
-                      <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
-                        <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T3 Target Price</span>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          value={t3Price}
-                          onChange={(e) => setT3Price(e.target.value)}
-                          className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
-                        />
-                        <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T3 Quantity</span>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          value={t3Qty}
-                          onChange={(e) => setT3Qty(e.target.value)}
-                          className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
-                        />
+                      <div>
+                        <label className="block text-[8px] sm:text-[9px] font-black uppercase text-slate-450 dark:text-slate-500 tracking-wider mb-1 sm:mb-1.5 flex justify-between items-center">
+                          <span>🎯 Profit Target Style</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleToggleMultipleTargets}
+                          className={`w-full py-2 sm:py-2.5 text-[9.5px] font-black uppercase rounded-xl transition-all tracking-wider flex items-center justify-center gap-1 ${
+                            isMultipleTargets 
+                              ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 cursor-pointer" 
+                              : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300 cursor-pointer"
+                          }`}
+                        >
+                          {isMultipleTargets ? "🎯 Split Matrix (T1/T2/T3)" : "🎯 Single Limit (TP)"}
+                        </button>
                       </div>
                     </div>
 
-                    {quantity && (
-                      <div className="flex items-center justify-between text-[9.5px] p-2 bg-slate-100/50 dark:bg-slate-900/40 rounded-lg">
-                        <span className="text-slate-500 font-bold">Total Splitted Allocation:</span>
-                        <strong className={`font-mono font-bold ${(parseFloat(t1Qty || "0") + parseFloat(t2Qty || "0") + parseFloat(t3Qty || "0")) === parseFloat(quantity) ? "text-emerald-600" : "text-rose-500"}`}>
-                          {(parseFloat(t1Qty || "0") + parseFloat(t2Qty || "0") + parseFloat(t3Qty || "0"))} / {quantity} allocated
-                        </strong>
+                    {isMultipleTargets ? (
+                      <div className="space-y-3 pt-2.5 border-t border-slate-200/40 dark:border-slate-800/40">
+                        <p className="text-[9.5px] text-slate-450 font-medium leading-relaxed">
+                          Scale out at predefined exit levels. The sum of target quantities should equal the parent contract quantity ({quantity || "0"}).
+                        </p>
+                        
+                        <div className="grid grid-cols-3 gap-2.5">
+                          {/* T1 */}
+                          <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
+                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T1 Target Price</span>
+                            <input
+                              type="number"
+                              step="any"
+                              required
+                              value={t1Price}
+                              onChange={(e) => setT1Price(e.target.value)}
+                              className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
+                            />
+                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T1 Quantity</span>
+                            <input
+                              type="number"
+                              step="any"
+                              required
+                              value={t1Qty}
+                              onChange={(e) => setT1Qty(e.target.value)}
+                              className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                            />
+                          </div>
+
+                          {/* T2 */}
+                          <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
+                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T2 Target Price</span>
+                            <input
+                              type="number"
+                              step="any"
+                              required
+                              value={t2Price}
+                              onChange={(e) => setT2Price(e.target.value)}
+                              className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
+                            />
+                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T2 Quantity</span>
+                            <input
+                              type="number"
+                              step="any"
+                              required
+                              value={t2Qty}
+                              onChange={(e) => setT2Qty(e.target.value)}
+                              className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                            />
+                          </div>
+
+                          {/* T3 */}
+                          <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
+                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T3 Target Price</span>
+                            <input
+                              type="number"
+                              step="any"
+                              required
+                              value={t3Price}
+                              onChange={(e) => setT3Price(e.target.value)}
+                              className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
+                            />
+                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T3 Quantity</span>
+                            <input
+                              type="number"
+                              step="any"
+                              required
+                              value={t3Qty}
+                              onChange={(e) => setT3Qty(e.target.value)}
+                              className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {quantity && (
+                          <div className="flex items-center justify-between text-[9.5px] p-2 bg-slate-100/50 dark:bg-slate-900/40 rounded-lg">
+                            <span className="text-slate-500 font-bold">Total Splitted Allocation:</span>
+                            <strong className={`font-mono font-bold ${(parseFloat(t1Qty || "0") + parseFloat(t2Qty || "0") + parseFloat(t3Qty || "0")) === parseFloat(quantity) ? "text-emerald-600" : "text-rose-500"}`}>
+                              {(parseFloat(t1Qty || "0") + parseFloat(t2Qty || "0") + parseFloat(t3Qty || "0"))} / {quantity} allocated
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1">
+                        <div>
+                          <label className="block text-[8px] sm:text-[9px] font-black uppercase text-slate-450 dark:text-slate-500 tracking-wider mb-1 sm:mb-1.5">
+                            🎯 Target Profit limit (Price TP)
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            value={customTP}
+                            onChange={(e) => setCustomTP(e.target.value)}
+                            placeholder="Suggested automatic"
+                            className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-emerald-600 dark:text-emerald-400 font-mono font-bold text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
+                          />
+                        </div>
                       </div>
                     )}
-                  </div>
+                  </>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                    <div className="col-span-2">
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4 items-center">
+                    <div>
+                      <label className="block text-[8px] sm:text-[9px] font-black uppercase text-slate-450 dark:text-slate-500 tracking-wider mb-1 sm:mb-1.5">
+                        🔻 Stop Loss limit (Price SL)
+                      </label>
+                      <input
+                        type="number"
+                        step="any"
+                        value={customSL}
+                        onChange={(e) => setCustomSL(e.target.value)}
+                        placeholder="Suggested automatic"
+                        className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-rose-600 dark:text-rose-400 font-mono font-bold text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
                       <label className="block text-[8px] sm:text-[9px] font-black uppercase text-slate-450 dark:text-slate-500 tracking-wider mb-1 sm:mb-1.5">
                         🎯 Target Profit limit (Price TP)
                       </label>
@@ -843,7 +925,7 @@ export default function QuickTradeHubModal({
                         value={customTP}
                         onChange={(e) => setCustomTP(e.target.value)}
                         placeholder="Suggested automatic"
-                        className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-905 border border-slate-200 dark:border-slate-800 rounded-xl text-emerald-600 dark:text-emerald-455 font-mono font-bold text-xs focus:ring-1 focus:ring-emerald-550 focus:outline-none"
+                        className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-emerald-600 dark:text-emerald-400 font-mono font-bold text-xs focus:ring-1 focus:ring-emerald-500 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -1023,7 +1105,7 @@ export default function QuickTradeHubModal({
                     <button
                       type="button"
                       onClick={() => setEditingTradeId(null)}
-                      className="text-[11px] font-black text-indigo-650 dark:text-indigo-400 hover:underline"
+                      className="text-[11px] font-black text-indigo-600 dark:text-indigo-400 hover:underline"
                     >
                       ← Back to list
                     </button>
@@ -1036,142 +1118,169 @@ export default function QuickTradeHubModal({
                       Risk Control Parameters (SL & TP Levels)
                     </span>
 
-                    <div className="grid grid-cols-2 gap-3 sm:gap-4 items-center">
-                      <div>
-                        <label className="block text-[8px] sm:text-[9px] font-black uppercase text-rose-500 tracking-wider mb-1 sm:mb-1.5">
-                          🔻 Stop Loss limit (Price SL)
-                        </label>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          value={editPriceSL}
-                          onChange={(e) => setEditPriceSL(e.target.value)}
-                          className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-rose-600 dark:text-rose-455 font-mono font-bold text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[8px] sm:text-[9.5px] font-black uppercase text-slate-450 dark:text-slate-400 tracking-wider mb-1 sm:mb-1.5 flex justify-between items-center">
-                          <span>🎯 Profit Target Style</span>
-                          {activeTrades.find(t => t.id === editingTradeId)?.tradeType !== "swing" && (
-                            <span className="text-[7px] text-amber-500 dark:text-amber-400 font-extrabold lowercase tracking-normal">
-                              (swing exclusive)
-                            </span>
-                          )}
-                        </label>
-                        <button
-                          type="button"
-                          disabled={activeTrades.find(t => t.id === editingTradeId)?.tradeType !== "swing"}
-                          onClick={handleToggleEditMultipleTargets}
-                          className={`w-full py-2.5 sm:py-2.5 text-[9.5px] font-black uppercase rounded-xl transition-all tracking-wider flex items-center justify-center gap-1 ${
-                            activeTrades.find(t => t.id === editingTradeId)?.tradeType !== "swing"
-                              ? "bg-slate-100/50 dark:bg-slate-900/40 text-slate-400 dark:text-slate-600 cursor-not-allowed border border-slate-200/40"
-                              : editIsMultipleTargets 
-                                ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-550 cursor-pointer" 
-                                : "bg-slate-200 dark:bg-slate-800 text-slate-650 dark:text-slate-400 hover:bg-slate-300 cursor-pointer"
-                          }`}
-                        >
-                          {activeTrades.find(t => t.id === editingTradeId)?.tradeType !== "swing" ? "🎯 Single Target (TP Only)" : (editIsMultipleTargets ? "🎯 Split Matrix (T1/T2/T3)" : "🎯 Single Limit (TP)")}
-                        </button>
-                      </div>
-                    </div>
-
-                    {editIsMultipleTargets ? (
-                      <div className="space-y-3 pt-2.5 border-t border-slate-200/40 dark:border-slate-850/40">
-                        <p className="text-[9.5px] text-slate-450 font-medium leading-relaxed">
-                          Scale out at predefined exit levels. The sum of target quantities should equal the parent contract quantity ({editQuantity || "0"}).
-                        </p>
-                        
-                        <div className="grid grid-cols-3 gap-2.5">
-                          {/* T1 */}
-                          <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
-                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T1 Target Price</span>
+                    {activeTrades.find(t => t.id === editingTradeId)?.tradeType === "swing" ? (
+                      <>
+                        <div className="grid grid-cols-2 gap-3 sm:gap-4 items-center">
+                          <div>
+                            <label className="block text-[8px] sm:text-[9px] font-black uppercase text-rose-500 tracking-wider mb-1 sm:mb-1.5">
+                              🔻 Stop Loss limit (Price SL)
+                            </label>
                             <input
                               type="number"
                               step="any"
                               required
-                              value={editT1Price}
-                              onChange={(e) => setEditT1Price(e.target.value)}
-                              className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-105 dark:border-slate-800 pb-0.5"
-                            />
-                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T1 Quantity</span>
-                            <input
-                              type="number"
-                              step="any"
-                              required
-                              value={editT1Qty}
-                              onChange={(e) => setEditT1Qty(e.target.value)}
-                              className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                              value={editPriceSL}
+                              onChange={(e) => setEditPriceSL(e.target.value)}
+                              className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-rose-600 dark:text-rose-400 font-mono font-bold text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
                             />
                           </div>
-
-                          {/* T2 */}
-                          <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
-                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T2 Target Price</span>
-                            <input
-                              type="number"
-                              step="any"
-                              required
-                              value={editT2Price}
-                              onChange={(e) => setEditT2Price(e.target.value)}
-                              className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-105 dark:border-slate-800 pb-0.5"
-                            />
-                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T2 Quantity</span>
-                            <input
-                              type="number"
-                              step="any"
-                              required
-                              value={editT2Qty}
-                              onChange={(e) => setEditT2Qty(e.target.value)}
-                              className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
-                            />
-                          </div>
-
-                          {/* T3 */}
-                          <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
-                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block">T3 Target Price</span>
-                            <input
-                              type="number"
-                              step="any"
-                              required
-                              value={editT3Price}
-                              onChange={(e) => setEditT3Price(e.target.value)}
-                              className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-105 dark:border-slate-800 pb-0.5"
-                            />
-                            <span className="text-[8px] font-black text-slate-450 uppercase tracking-wider block mt-1.5">T3 Quantity</span>
-                            <input
-                              type="number"
-                              step="any"
-                              required
-                              value={editT3Qty}
-                              onChange={(e) => setEditT3Qty(e.target.value)}
-                              className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
-                            />
+                          <div>
+                            <label className="block text-[8px] sm:text-[9.5px] font-black uppercase text-slate-450 dark:text-slate-400 tracking-wider mb-1 sm:mb-1.5 flex justify-between items-center">
+                              <span>🎯 Profit Target Style</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={handleToggleEditMultipleTargets}
+                              className={`w-full py-2.5 sm:py-2.5 text-[9.5px] font-black uppercase rounded-xl transition-all tracking-wider flex items-center justify-center gap-1 ${
+                                editIsMultipleTargets 
+                                  ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-500 cursor-pointer" 
+                                  : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-300 cursor-pointer"
+                              }`}
+                            >
+                              {editIsMultipleTargets ? "🎯 Split Matrix (T1/T2/T3)" : "🎯 Single Limit (TP)"}
+                            </button>
                           </div>
                         </div>
 
-                        {editQuantity && (
-                          <div className="flex items-center justify-between text-[9.5px] p-2 bg-slate-100/50 dark:bg-slate-900/40 rounded-lg">
-                            <span className="text-slate-500 font-bold">Total Splitted Allocation:</span>
-                            <strong className={`font-mono font-bold ${(parseFloat(editT1Qty || "0") + parseFloat(editT2Qty || "0") + parseFloat(editT3Qty || "0")) === parseFloat(editQuantity) ? "text-emerald-600" : "text-rose-500"}`}>
-                              {(parseFloat(editT1Qty || "0") + parseFloat(editT2Qty || "0") + parseFloat(editT3Qty || "0"))} / {editQuantity} allocated
-                            </strong>
+                        {editIsMultipleTargets ? (
+                          <div className="space-y-3 pt-2.5 border-t border-slate-200/40 dark:border-slate-800/40">
+                            <p className="text-[9.5px] text-slate-400 font-medium leading-relaxed">
+                              Scale out at predefined exit levels. The sum of target quantities should equal the parent contract quantity ({editQuantity || "0"}).
+                            </p>
+                            
+                            <div className="grid grid-cols-3 gap-2.5">
+                              {/* T1 */}
+                              <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
+                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block">T1 Target Price</span>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  required
+                                  value={editT1Price}
+                                  onChange={(e) => setEditT1Price(e.target.value)}
+                                  className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
+                                />
+                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block mt-1.5">T1 Quantity</span>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  required
+                                  value={editT1Qty}
+                                  onChange={(e) => setEditT1Qty(e.target.value)}
+                                  className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                                />
+                              </div>
+
+                              {/* T2 */}
+                              <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
+                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block">T2 Target Price</span>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  required
+                                  value={editT2Price}
+                                  onChange={(e) => setEditT2Price(e.target.value)}
+                                  className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
+                                />
+                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block mt-1.5">T2 Quantity</span>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  required
+                                  value={editT2Qty}
+                                  onChange={(e) => setEditT2Qty(e.target.value)}
+                                  className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                                />
+                              </div>
+
+                              {/* T3 */}
+                              <div className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800/80 rounded-xl space-y-1.5 shadow-sm">
+                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block">T3 Target Price</span>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  required
+                                  value={editT3Price}
+                                  onChange={(e) => setEditT3Price(e.target.value)}
+                                  className="w-full text-xs font-mono font-black text-emerald-600 dark:text-emerald-400 bg-transparent outline-none border-b border-slate-100 dark:border-slate-800 pb-0.5"
+                                />
+                                <span className="text-[8px] font-black text-slate-400 uppercase tracking-wider block mt-1.5">T3 Quantity</span>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  required
+                                  value={editT3Qty}
+                                  onChange={(e) => setEditT3Qty(e.target.value)}
+                                  className="w-full text-xs font-mono font-bold text-slate-700 dark:text-slate-300 bg-transparent outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            {editQuantity && (
+                              <div className="flex items-center justify-between text-[9.5px] p-2 bg-slate-100/50 dark:bg-slate-900/40 rounded-lg">
+                                <span className="text-slate-500 font-bold">Total Splitted Allocation:</span>
+                                <strong className={`font-mono font-bold ${(parseFloat(editT1Qty || "0") + parseFloat(editT2Qty || "0") + parseFloat(editT3Qty || "0")) === parseFloat(editQuantity) ? "text-emerald-600" : "text-rose-500"}`}>
+                                  {(parseFloat(editT1Qty || "0") + parseFloat(editT2Qty || "0") + parseFloat(editT3Qty || "0"))} / {editQuantity} allocated
+                                </strong>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1">
+                            <div>
+                              <label className="block text-[8px] sm:text-[9.5px] font-bold text-slate-450 dark:text-slate-500 mb-1 sm:mb-1.5">
+                                🎯 Target Profit limit (Price TP)
+                              </label>
+                              <input
+                                type="number"
+                                step="any"
+                                required
+                                value={editPriceTP}
+                                onChange={(e) => setEditPriceTP(e.target.value)}
+                                className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl font-mono text-emerald-600 dark:text-emerald-400 font-extrabold outline-none focus:ring-1 focus:ring-emerald-500 focus:outline-none text-xs sm:text-sm"
+                              />
+                            </div>
                           </div>
                         )}
-                      </div>
+                      </>
                     ) : (
-                      <div>
-                        <label className="block text-[8px] sm:text-[9.5px] font-bold text-slate-450 dark:text-slate-500 mb-1 sm:mb-1.5">
-                          🎯 Target Profit limit (Price TP)
-                        </label>
-                        <input
-                          type="number"
-                          step="any"
-                          required
-                          value={editPriceTP}
-                          onChange={(e) => setEditPriceTP(e.target.value)}
-                          className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900/60 border border-slate-250 dark:border-slate-800 rounded-xl font-mono text-emerald-600 dark:text-emerald-455 font-extrabold outline-none focus:ring-1 focus:ring-emerald-500 focus:outline-none text-xs sm:text-sm"
-                        />
+                      <div className="grid grid-cols-2 gap-3 sm:gap-4 items-center">
+                        <div>
+                          <label className="block text-[8px] sm:text-[9px] font-black uppercase text-rose-500 tracking-wider mb-1 sm:mb-1.5">
+                            🔻 Stop Loss limit (Price SL)
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            required
+                            value={editPriceSL}
+                            onChange={(e) => setEditPriceSL(e.target.value)}
+                            className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-rose-600 dark:text-rose-455 font-mono font-bold text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[8px] sm:text-[9.5px] font-bold text-slate-450 dark:text-slate-500 mb-1 sm:mb-1.5">
+                            🎯 Target Profit limit (Price TP)
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            required
+                            value={editPriceTP}
+                            onChange={(e) => setEditPriceTP(e.target.value)}
+                            className="w-full px-3 py-2 sm:px-3.5 sm:py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl font-mono text-emerald-600 dark:text-emerald-400 font-extrabold outline-none focus:ring-1 focus:ring-emerald-500 focus:outline-none text-xs sm:text-sm"
+                          />
+                        </div>
                       </div>
                     )}
                   </div>

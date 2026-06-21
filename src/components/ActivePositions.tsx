@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Trade, Emotion, Strategy } from "../types";
 import { 
   Plus, 
@@ -13,7 +13,9 @@ import {
   Share2,
   ListFilter,
   BarChart2,
-  Calendar
+  Calendar,
+  RefreshCw,
+  TrendingUp
 } from "lucide-react";
 
 interface ActivePositionsProps {
@@ -55,6 +57,71 @@ export default function ActivePositions({
   const [strategyId, setStrategyId] = useState<string>("none");
   const [notes, setNotes] = useState<string>("");
   const [tradeType, setTradeType] = useState<"intraday" | "swing" | "fno" | "investor">("swing");
+
+  // CMP state cache
+  const [cmpData, setCmpData] = useState<Record<string, {
+    price: number | null;
+    change: number;
+    changePercent: number;
+    currency: string;
+    displayName: string;
+  }>>({});
+  const [loadingCmp, setLoadingCmp] = useState<boolean>(false);
+
+  // Search autocomplete suggestions
+  const [suggestions, setSuggestions] = useState<Array<{
+    symbol: string;
+    name: string;
+    exch: string;
+    type: string;
+  }>>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  // Autocomplete debounced ticker lookup search
+  useEffect(() => {
+    if (!symbol) {
+      setSuggestions([]);
+      return;
+    }
+    const delayDebounce = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/cmp-search?q=${encodeURIComponent(symbol)}`);
+        if (res.ok) {
+          const data = await res.json();
+          // Filter to avoid empty results or non-stock recommendations
+          setSuggestions(data.slice(0, 5));
+        }
+      } catch (err) {
+        console.error("Error searching tickers:", err);
+      }
+    }, 350);
+
+    return () => clearTimeout(delayDebounce);
+  }, [symbol]);
+
+  const fetchActiveCmp = async () => {
+    if (activeTrades.length === 0) return;
+    setLoadingCmp(true);
+    const symbols = Array.from(new Set(activeTrades.map(t => t.symbol.toUpperCase()))).join(",");
+    try {
+      const res = await fetch(`/api/cmp?symbols=${encodeURIComponent(symbols)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setCmpData(prev => ({ ...prev, ...data }));
+      }
+    } catch (err) {
+      console.error("Failed to fetch CMP quotes:", err);
+    } finally {
+      setLoadingCmp(false);
+    }
+  };
+
+  // Poll current market prices every 15 seconds for active exposures, and fetch on mount
+  useEffect(() => {
+    fetchActiveCmp();
+    const interval = setInterval(fetchActiveCmp, 20000);
+    return () => clearInterval(interval);
+  }, [trades.length]);
 
   // Indicators selection
   const standardIndicators = ["RSI", "EMA-20", "EMA-200", "MACD", "VWAP", "Bollinger Bands", "Fibonacci", "Support/Resistance"];
@@ -149,6 +216,18 @@ export default function ActivePositions({
     setExitPrice("");
   };
 
+  const totalLivePnl = activeTrades.reduce((acc, trade) => {
+    const cmpInfo = cmpData[trade.symbol.toUpperCase()];
+    if (!cmpInfo || cmpInfo.price === null) return acc;
+    const currPrice = cmpInfo.price;
+    const livePnl = trade.type === "LONG"
+      ? (currPrice - trade.entryPrice) * trade.quantity
+      : (trade.entryPrice - currPrice) * trade.quantity;
+    return acc + livePnl;
+  }, 0);
+
+  const totalActiveCapital = activeTrades.reduce((acc, t) => acc + t.capitalDeployed, 0);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       
@@ -156,7 +235,7 @@ export default function ActivePositions({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-            <Briefcase className="h-5 w-5 text-indigo-650 dark:text-indigo-400" />
+            <Briefcase className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
             Active Capital Exposure
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -188,16 +267,42 @@ export default function ActivePositions({
               <div className="space-y-4">
                 {/* Symbol & Direction */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
+                  <div className="relative">
                     <label className="text-xs font-medium text-slate-500 block">Symbol / Ticker</label>
                     <input
                       type="text"
                       required
-                      placeholder="e.g. AAPL, SPY"
+                      placeholder="e.g. AAPL, Reliance"
                       value={symbol}
-                      onChange={(e) => setSymbol(e.target.value)}
+                      onChange={(e) => {
+                        setSymbol(e.target.value);
+                        setShowSuggestions(true);
+                      }}
+                      onFocus={() => setShowSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                       className="w-full text-xs p-2.5 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 font-bold uppercase focus:ring-1 focus:ring-emerald-400 focus:outline-none"
                     />
+                    {showSuggestions && suggestions.length > 0 && (
+                      <div className="absolute z-50 left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
+                        {suggestions.map((sug) => (
+                          <button
+                            key={sug.symbol}
+                            type="button"
+                            onClick={() => {
+                              setSymbol(sug.symbol);
+                              setShowSuggestions(false);
+                            }}
+                            className="w-full text-left p-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 block transition-colors cursor-pointer text-slate-900 dark:text-white"
+                          >
+                            <div className="flex justify-between items-center">
+                              <span className="font-mono font-bold text-xs">{sug.symbol}</span>
+                              <span className="text-[9px] text-slate-400 dark:text-slate-500 font-medium px-1 bg-slate-100 dark:bg-slate-800 rounded">{sug.exch}</span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{sug.name}</div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="text-xs font-medium text-slate-500 block">Direction</label>
@@ -392,10 +497,10 @@ export default function ActivePositions({
                   />
                 </div>
 
-                <div className="pt-2 flex justify-end">
+                <div className="pt-2 flex justify-end font-bold">
                   <button
                     type="submit"
-                    className="bg-indigo-600 hover:bg-indigo-505 text-white font-bold text-xs py-2.5 px-6 rounded-xl shadow-md cursor-pointer transition"
+                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs py-2.5 sm:py-3.5 px-6 rounded-xl shadow-md cursor-pointer transition uppercase tracking-wider"
                   >
                     🚀 Trigger Capital Outflow
                   </button>
@@ -483,8 +588,8 @@ export default function ActivePositions({
                   onClick={() => setActiveTabSub(mode)}
                   className={`px-3 py-1 text-center font-bold capitalize transition-all rounded-lg cursor-pointer ${
                     activeTabSub === mode
-                      ? "bg-white dark:bg-slate-800 text-indigo-650 dark:text-indigo-400 shadow-sm"
-                      : "text-slate-400 hover:text-slate-650 dark:hover:text-slate-205"
+                      ? "bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                      : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                   }`}
                 >
                   {mode === "all" ? "All Trades" : mode === "active" ? "Active" : "Closed"}
@@ -497,6 +602,52 @@ export default function ActivePositions({
             {/* Active trades section */}
             {(activeTabSub === "all" || activeTabSub === "active") && (
               <div>
+                {/* Real-time Performance Desk Card */}
+                {activeTrades.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+                    <div className="p-4 bg-indigo-50/50 dark:bg-indigo-950/25 border border-indigo-100/50 dark:border-indigo-900/45 rounded-2xl flex flex-col justify-between">
+                      <div className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">Total Floating Unrealized PnL</div>
+                      <div className="mt-2.5 flex items-baseline gap-1.5">
+                        <span className={`font-sans font-black text-xl sm:text-2xl ${totalLivePnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                          {totalLivePnl >= 0 ? "+" : "-"}₹{Math.abs(totalLivePnl).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                        {totalActiveCapital > 0 && (
+                          <span className={`text-xs font-bold ${totalLivePnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                            ({totalLivePnl >= 0 ? "+" : ""}{((totalLivePnl / totalActiveCapital) * 100).toFixed(2)}%)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="p-4 bg-slate-50/50 dark:bg-slate-900/35 border border-slate-250/30 dark:border-slate-800/40 rounded-2xl flex flex-col justify-between">
+                      <div className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-400">Total Capital Exposure Active</div>
+                      <div className="mt-2.5">
+                        <span className="font-sans font-black text-xl sm:text-2xl text-slate-900 dark:text-white">
+                          ₹{totalActiveCapital.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-4 bg-slate-50/50 dark:bg-slate-900/35 border border-slate-250/30 dark:border-slate-800/40 rounded-2xl flex flex-col justify-between relative overflow-hidden">
+                      <div className="text-[10px] uppercase font-bold tracking-wider text-slate-500 dark:text-slate-450 flex items-center justify-between">
+                        <span>Price Update Feed</span>
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                      </div>
+                      <div className="mt-2 text-xs flex justify-between items-center">
+                        <span className="font-medium text-slate-400 dark:text-slate-400">
+                          {loadingCmp ? "Querying tickers..." : "Live quotes synced"}
+                        </span>
+                        <button
+                          onClick={fetchActiveCmp}
+                          disabled={loadingCmp}
+                          className="flex items-center gap-1 bg-white hover:bg-slate-150 dark:bg-slate-800 dark:hover:bg-slate-700 text-indigo-600 dark:text-indigo-400 rounded-lg py-1 px-2.5 font-bold shadow-sm transition border border-slate-100 dark:border-slate-700 cursor-pointer text-[10px]"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${loadingCmp ? "animate-spin" : ""}`} />
+                          Sync Now
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex items-center gap-2 mb-3 px-1">
                   <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
                   <h4 className="text-xs font-bold text-slate-700 dark:text-slate-350 uppercase tracking-widest">Active Exposures ({activeTrades.length})</h4>
@@ -516,8 +667,10 @@ export default function ActivePositions({
                           <th className="p-3">Symbol</th>
                           <th className="p-3">Direction</th>
                           <th className="p-3">Entry Date</th>
-                          <th className="p-3">Entry price</th>
+                          <th className="p-3">Entry Price</th>
                           <th className="p-3">Quantity</th>
+                          <th className="p-3">Live CMP</th>
+                          <th className="p-3">Unrealized P/L</th>
                           <th className="p-3">SL / Target(s)</th>
                           <th className="p-3">Exposure Deployed</th>
                           <th className="p-3">Emotional Setup</th>
@@ -528,6 +681,14 @@ export default function ActivePositions({
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {activeTrades.map(trade => {
                           const strategyName = strategies.find(s => s.id === trade.strategyId)?.name || "Discretionary";
+                          const cmpInfo = cmpData[trade.symbol.toUpperCase()];
+                          const currPrice = cmpInfo ? cmpInfo.price : null;
+                          const livePnl = currPrice !== null
+                            ? (trade.type === "LONG"
+                              ? (currPrice - trade.entryPrice) * trade.quantity
+                              : (trade.entryPrice - currPrice) * trade.quantity)
+                            : 0;
+                          const liveRoi = currPrice !== null ? (livePnl / trade.capitalDeployed) * 100 : 0;
                           
                           return (
                             <tr key={trade.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-810/20 transition-colors">
@@ -557,6 +718,38 @@ export default function ActivePositions({
                               </td>
                               <td className="p-3 font-mono text-slate-700 dark:text-slate-300">
                                 {trade.quantity}
+                              </td>
+                              <td className="p-3 font-mono font-medium">
+                                {cmpInfo && currPrice !== null ? (
+                                  <div>
+                                    <span className="text-slate-900 dark:text-white font-extrabold text-xs">
+                                      ₹{currPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                    <span className={`block text-[9px] font-bold mt-0.5 ${
+                                      cmpInfo.changePercent >= 0 
+                                        ? "text-emerald-500" 
+                                        : "text-rose-500"
+                                    }`}>
+                                      {cmpInfo.changePercent >= 0 ? "▲" : "▼"} {Math.abs(cmpInfo.changePercent).toFixed(2)}%
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400 dark:text-slate-500 animate-pulse text-[10px]">Fetching...</span>
+                                )}
+                              </td>
+                              <td className="p-3 font-mono">
+                                {cmpInfo && currPrice !== null ? (
+                                  <div className={livePnl >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
+                                    <span className="font-extrabold text-xs">
+                                      {livePnl >= 0 ? "+" : "-"}₹{Math.abs(livePnl).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </span>
+                                    <span className="block text-[9px] font-extrabold">
+                                      ({livePnl >= 0 ? "+" : ""}{liveRoi.toFixed(2)}%)
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400 text-[10px]">--</span>
+                                )}
                               </td>
                               <td className="p-3 font-mono text-[10px] leading-relaxed">
                                 <div className="text-rose-600 dark:text-rose-400 font-extrabold whitespace-nowrap">

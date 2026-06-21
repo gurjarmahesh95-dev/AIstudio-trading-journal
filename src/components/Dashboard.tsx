@@ -85,12 +85,12 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
 
     const totalTradesCount = closed.length;
     const winTrades = closed.filter(t => (t.pnl || 0) > 0);
-    const lossTrades = closed.filter(t => (t.pnl || 0) <= 0);
+    const lossTrades = closed.filter(t => (t.pnl || 0) < 0);
     
     const winCount = winTrades.length;
     const lossCount = lossTrades.length;
     
-    const winRatio = totalTradesCount > 0 ? (winCount / totalTradesCount) * 100 : 64.2;
+    const winRatio = totalTradesCount > 0 ? (winCount / totalTradesCount) * 100 : 0;
 
     let grossProfit = 0;
     let grossLoss = 0;
@@ -106,16 +106,16 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
       }
     });
 
-    const displayPnl = totalTradesCount > 0 ? totalPnl : 1247.50;
-    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 3.42 : 1.85;
+    const displayPnl = totalTradesCount > 0 ? totalPnl : 0;
+    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? 99.9 : 0;
 
     // Capital stats
     const activeDeployedCapital = active.reduce((sum, t) => sum + t.capitalDeployed, 0);
-    const totalRoi = user.capital > 0 ? (totalPnl / user.capital) * 100 : 5.86;
+    const totalRoi = totalTradesCount > 0 && user.capital > 0 ? (totalPnl / user.capital) * 100 : 0;
 
     // Annualized Return Estimation
     const daysActive = Math.max(1, (new Date().getTime() - new Date(user.createdAt || Date.now()).getTime()) / (24 * 60 * 60 * 1000));
-    const xirr = totalRoi * (365 / daysActive);
+    const xirr = totalTradesCount > 0 ? totalRoi * (365 / daysActive) : 0;
 
     // Compute exact active positions paper returns (Unrealized)
     let totalUnrealizedPnl = 0;
@@ -127,8 +127,8 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
       totalUnrealizedPnl += openPnlVal;
     });
 
-    const realizedReturn = totalTradesCount > 0 ? totalPnl : 1247.50;
-    const unrealizedReturn = active.length > 0 ? totalUnrealizedPnl : -35.20;
+    const realizedReturn = totalTradesCount > 0 ? totalPnl : 0;
+    const unrealizedReturn = active.length > 0 ? totalUnrealizedPnl : 0;
 
     return {
       winRatio,
@@ -138,7 +138,7 @@ export default function Dashboard({ user, trades, strategies, setActiveTab }: Da
       profitFactor,
       activeDeployedCapital,
       totalRoi,
-      xirr: Math.min(Math.max(-95, xirr), 1250),
+      xirr: totalTradesCount > 0 ? Math.min(Math.max(-95, xirr), 1250) : 0,
       realizedReturn,
       unrealizedReturn
     };
